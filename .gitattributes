@@ -1,0 +1,14 @@
+# 统一按 LF 存储与检出，避免 Windows 下 git 报 "LF will be replaced by CRLF"
+* text=auto eol=lf
+
+# 明确的文本文件类型（GitHub 识别与 diff 用）
+*.yml   text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.py    text eol=lf
+
+# 编译产物与二进制不要做换行符转换
+*.bin   binary
+*.ubi   binary
+*.img   binary
