@@ -1,0 +1,6 @@
+{
+  "小米 AX3600 (原厂布局)": { "target": "qualcommax", "subtarget": "ipq807x", "device": "xiaomi_ax3600-stock" },
+  "小米 AX3600 (OpenWrt 扩容布局)": { "target": "qualcommax", "subtarget": "ipq807x", "device": "xiaomi_ax3600" },
+  "红米 AX6 (原厂布局)": { "target": "qualcommax", "subtarget": "ipq807x", "device": "redmi_ax6-stock" },
+  "红米 AX6 (OpenWrt 扩容布局)": { "target": "qualcommax", "subtarget": "ipq807x", "device": "redmi_ax6" }
+}

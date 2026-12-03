@@ -1,0 +1,188 @@
+name: Build ImmortalWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "设备型号（下拉选择，对应 devices.json 的键）"
+        required: true
+        type: choice
+        default: "小米 AX3600 (原厂布局)"
+        options:
+          - "小米 AX3600 (原厂布局)"
+          - "小米 AX3600 (OpenWrt 扩容布局)"
+          - "红米 AX6 (原厂布局)"
+          - "红米 AX6 (OpenWrt 扩容布局)"
+      packages:
+        description: "额外软件包（空格分隔，可留空）"
+        required: false
+        type: string
+        default: ""
+      source_ref:
+        description: "源码分支或 commit"
+        required: false
+        type: string
+        default: "owrt"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.event.inputs.device }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ github.event.inputs.device }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      SOURCE_REPO: Melinsut/immortalwrt
+      CI: "true"
+
+    steps:
+      - name: 检出本仓库
+        uses: actions/checkout@v4
+
+      - name: 解析设备参数
+        id: dev
+        env:
+          DEVICE: ${{ github.event.inputs.device }}
+        run: |
+          set -euo pipefail
+          if ! jq -e --arg d "$DEVICE" 'has($d)' devices.json > /dev/null; then
+            echo "::error::devices.json 里没有这个键：$DEVICE"
+            exit 1
+          fi
+          target=$(jq -er --arg d "$DEVICE" '.[$d].target' devices.json)
+          subtarget=$(jq -er --arg d "$DEVICE" '.[$d].subtarget' devices.json)
+          profile=$(jq -er --arg d "$DEVICE" '.[$d].device' devices.json)
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "subtarget=$subtarget" >> "$GITHUB_OUTPUT"
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+          echo "解析结果：$target/$subtarget  DEVICE_$profile"
+
+      - name: 清理磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/local/lib/node_modules 2>/dev/null || true
+          sudo docker image prune -a -f 2>/dev/null || true
+          df -h /
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3-setuptools \
+            python3-pyelftools rsync swig unzip zlib1g-dev file wget curl jq
+
+      - name: 拉取源码
+        env:
+          SOURCE_REF: ${{ github.event.inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 -b "$SOURCE_REF" "https://github.com/${SOURCE_REPO}.git" openwrt
+          cd openwrt
+          echo "源码 HEAD：$(git log -1 --format='%h %s')"
+
+      - name: 写入目标配置
+        env:
+          TARGET: ${{ steps.dev.outputs.target }}
+          SUBTARGET: ${{ steps.dev.outputs.subtarget }}
+          PROFILE: ${{ steps.dev.outputs.profile }}
+          EXTRA_PACKAGES: ${{ github.event.inputs.packages }}
+        run: |
+          set -euo pipefail
+          cd openwrt
+          {
+            echo "CONFIG_TARGET_${TARGET}=y"
+            echo "CONFIG_TARGET_${TARGET}_${SUBTARGET}=y"
+            echo "CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${PROFILE}=y"
+            # 强制产出 initramfs-factory.ubi：扩容布局首次刷机需要它作中间步骤
+            echo "CONFIG_TARGET_ROOTFS_INITRAMFS=y"
+          } > .config
+
+          echo "--- 基础软件包 ---"
+          grep -vE '^\s*(#|$)' "${GITHUB_WORKSPACE}/packages.txt" | while read -r pkg; do
+            echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+            echo "$pkg"
+          done
+
+          echo "--- 额外软件包 ---"
+          for pkg in $EXTRA_PACKAGES; do
+            echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+            echo "$pkg"
+          done
+
+      - name: 更新 feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: 生成最终配置并核对
+        env:
+          PROFILE: ${{ steps.dev.outputs.profile }}
+        run: |
+          set -euo pipefail
+          cd openwrt
+          make defconfig
+          echo "=== 目标配置核对 ==="
+          grep -E '^CONFIG_TARGET_.*=y' .config
+          if ! grep -q "DEVICE_${PROFILE}=y" .config; then
+            echo "::error::设备 $PROFILE 未在最终配置中生效，检查 devices.json 的 target/subtarget/profile"
+            exit 1
+          fi
+          echo "已启用软件包数量：$(grep -c '^CONFIG_PACKAGE_.*=y' .config)"
+
+      - name: 下载依赖源码包
+        run: |
+          cd openwrt
+          make download -j8 || make download -j1 V=s
+
+      - name: 编译固件
+        run: |
+          cd openwrt
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: 收集固件
+        run: |
+          set -euo pipefail
+          cd openwrt
+          mkdir -p "${GITHUB_WORKSPACE}/firmware"
+          find bin/targets -type f \
+            \( -name "*.bin" -o -name "*.img" -o -name "*.img.gz" -o -name "*.itb" \
+               -o -name "*.tar.gz" -o -name "*.ubi" -o -name "*.manifest" \
+               -o -name "*.buildinfo" -o -name "*.sha256sums" \) \
+            -exec cp -v {} "${GITHUB_WORKSPACE}/firmware/" \;
+          echo "=== 产物 ==="
+          ls -lh "${GITHUB_WORKSPACE}/firmware"
+
+          # 原厂布局(-stock)在源码里把 ARTIFACTS 覆盖为空，本来就不产出 initramfs-factory.ubi
+          if ! ls "${GITHUB_WORKSPACE}"/firmware/*initramfs-factory.ubi > /dev/null 2>&1; then
+            echo "::warning::本次没有 initramfs-factory.ubi。扩容布局首次刷机需要它；原厂布局(-stock)不需要，改用 *-factory.ubi 直接刷。"
+          fi
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-${{ steps.dev.outputs.profile }}
+          path: firmware/*
+          retention-days: 30
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.dev.outputs.profile }}-${{ github.run_number }}
+          name: ${{ github.event.inputs.device }} · build ${{ github.run_number }}
+          files: firmware/*
+          body: |
+            - 设备：${{ github.event.inputs.device }}
+            - profile：`${{ steps.dev.outputs.profile }}`
+            - 目标：`${{ steps.dev.outputs.target }}/${{ steps.dev.outputs.subtarget }}`
+            - 源码：`${{ env.SOURCE_REPO }}@${{ github.event.inputs.source_ref }}`
+            - 额外软件包：`${{ github.event.inputs.packages }}`
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
