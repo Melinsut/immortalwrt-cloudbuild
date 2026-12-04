@@ -17,9 +17,11 @@
 
 | 文件 | 作用 |
 |---|---|
-| `.github/workflows/build.yml` | 编译流水线：克隆源码 → 写 `.config` → feeds → 编译 → 打包 → 发布 |
+| `.github/workflows/build.yml` | 编译流水线：克隆源码 → 写 `.config` → feeds → 编译 → 打包 → 发布 → 生成说明页 |
+| `scripts/gen_artifacts_doc.py` | 产物说明生成器：编译完成后从本次 Release 的实际数据生成 `firmware-artifacts.html` 并附到 Release。也可本地跑：`python3 scripts/gen_artifacts_doc.py --tag <tag>` |
 | `devices.json` | 机型映射表：`显示名 → {target, subtarget, device}`，**下拉框的选项由这里决定** |
 | `packages.txt` | 默认编进固件的软件包，每行一个，`#` 开头是注释 |
+| `.gitignore` | 忽略本地校验脚本、生成的说明页与本地编译目录 |
 
 ## 机型对照
 
