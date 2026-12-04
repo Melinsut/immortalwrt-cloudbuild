@@ -102,6 +102,9 @@ jobs:
             echo "CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${PROFILE}=y"
             # 强制产出 initramfs-factory.ubi：扩容布局首次刷机需要它作中间步骤
             echo "CONFIG_TARGET_ROOTFS_INITRAMFS=y"
+            # 中文界面：LuCI 翻译包是 HIDDEN，DEFAULT 绑在 LUCI_LANG_zh_Hans 上，
+            # 直接写 CONFIG_PACKAGE_luci-i18n-*-zh-cn 会被 defconfig 静默丢弃
+            echo "CONFIG_LUCI_LANG_zh_Hans=y"
           } > .config
 
           echo "--- 基础软件包 ---"
