@@ -1,10 +1,12 @@
 # 每行一个软件包，用 # 开头表示注释
 # 这些包会以 CONFIG_PACKAGE_<名字>=y 写入配置，编进固件
 # 注意：包名写错不会报错，会被静默忽略，编译前可以在日志的「关键配置核对」里确认
+#
+# 界面语言不在这里控制：LuCI 翻译包（luci-i18n-*）是 HIDDEN 包，DEFAULT 绑在
+# CONFIG_LUCI_LANG_zh_Hans 上，写 CONFIG_PACKAGE_ 会被 defconfig 丢弃。
+# 中文由 build.yml 的「写入目标配置」步骤统一开启。
 
 luci
-luci-i18n-base-zh-cn
-luci-i18n-firewall-zh-cn
 openssh-sftp-server
 curl
 wget-ssl
