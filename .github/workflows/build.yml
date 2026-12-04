@@ -155,7 +155,7 @@ jobs:
           find bin/targets -type f \
             \( -name "*.bin" -o -name "*.img" -o -name "*.img.gz" -o -name "*.itb" \
                -o -name "*.tar.gz" -o -name "*.ubi" -o -name "*.manifest" \
-               -o -name "*.buildinfo" -o -name "*.sha256sums" \) \
+               -o -name "*.buildinfo" -o -name "sha256sums" \) \
             -exec cp -v {} "${GITHUB_WORKSPACE}/firmware/" \;
           echo "=== 产物 ==="
           ls -lh "${GITHUB_WORKSPACE}/firmware"
