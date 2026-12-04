@@ -189,8 +189,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # 说明页依赖 release 里已存在的资产清单，所以必须排在发布之后
+      # continue-on-error：说明生成失败不应把「固件编译成功」的构建标成失败
       - name: 生成产物说明
         if: success()
+        continue-on-error: true
         env:
           TAG: ${{ steps.dev.outputs.profile }}-${{ github.run_number }}
         run: |
@@ -199,6 +201,7 @@ jobs:
 
       - name: 附加说明到 Release
         if: success()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.dev.outputs.profile }}-${{ github.run_number }}
@@ -209,6 +212,7 @@ jobs:
 
       - name: 上传说明页为构建产物
         if: success()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: firmware-artifacts-${{ steps.dev.outputs.profile }}
