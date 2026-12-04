@@ -184,5 +184,33 @@ jobs:
             - 目标：`${{ steps.dev.outputs.target }}/${{ steps.dev.outputs.subtarget }}`
             - 源码：`${{ env.SOURCE_REPO }}@${{ github.event.inputs.source_ref }}`
             - 额外软件包：`${{ github.event.inputs.packages }}`
+            - 产物说明：见附件 `firmware-artifacts.html`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 说明页依赖 release 里已存在的资产清单，所以必须排在发布之后
+      - name: 生成产物说明
+        if: success()
+        env:
+          TAG: ${{ steps.dev.outputs.profile }}-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gen_artifacts_doc.py --tag "$TAG" --out firmware-artifacts.html
+
+      - name: 附加说明到 Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.dev.outputs.profile }}-${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" firmware-artifacts.html --clobber
+          echo "已附加到 release：$TAG"
+
+      - name: 上传说明页为构建产物
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-artifacts-${{ steps.dev.outputs.profile }}
+          path: firmware-artifacts.html
+          retention-days: 30
