@@ -128,6 +128,5 @@ profile 名怎么查：在源码仓里看 `target/linux/<平台>/image/<子平�
 
 ## 注意
 
-- 公开仓库的 Actions 分钟数不计量；如果改成私有，每月 2000 分钟额度，全量编译约 10 次就用完
 - 流水线里有一步「生成最终配置并核对」，会断言设备 profile 真的生效了。如果这里报错，说明 `devices.json` 里的 target/subtarget 写错了，不会白等两小时
 - 源码是 `--depth 1` 浅克隆，跟着上游分支走，不锁定 commit。要复现某次构建，把 `source_ref` 填成当时的 commit sha
